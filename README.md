@@ -38,6 +38,31 @@ The key is optional. Without it, times are estimated only.
 
 Replace `host_port` with the port you want to open on your machine, and `your_port` with the port the app listens on inside the container.
 
+## Front end
+
+The page is plain HTML, CSS and JavaScript modules. There is no build step.
+
+    index.html            markup only; app.py fills in the default line and stop
+    static/css/
+      tokens.css          colours for both themes, accents, type, spacing
+      components.css      the design system's ft-* components
+      app.css             page layout, tabs and picker grids
+    static/js/
+      theme.js            theme, accent and language, applied before the first paint
+      main.js             entry point
+      home.js             Next bus view
+      sheets.js           line and stop pickers
+      saved.js            Saved stops
+      settings.js         Settings view
+      i18n/en.js, fr.js   all the text, one file per language
+      icons.js            Lucide icons used by the page
+
+To see every UI state with fake data, without Flask or a HERE key:
+
+    python3 preview/serve.py    # then open http://127.0.0.1:8099
+
+Format with `npx prettier@3 --write index.html static`.
+
 ## Deploy
 
 `docker-compose.yml` runs the app with a Tailscale sidecar. It ships with empty `HERE_API_KEY=` and `TS_AUTHKEY=`. Fill them in on your server only, and never commit them.
