@@ -6,7 +6,7 @@ import threading
 from zoneinfo import ZoneInfo
 
 from cachetools import TTLCache
-from flask import Flask, Response, g, jsonify, request
+from flask import Flask, Response, g, jsonify, request, send_from_directory
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 import requests
@@ -21,7 +21,7 @@ try:
 except ImportError:
   LINE_PATHS = {}
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=None)  # /static is served below, outside the rate limits
 # 160/day keeps HERE safely under 5000/month.
 limiter = Limiter(get_remote_address, app=app, default_limits=["160 per day", "10 per hour"],
                   storage_uri="memory://")
@@ -56,7 +56,9 @@ here_budget_lock = threading.Lock()
 MAX_VIA = int(os.getenv("HERE_MAX_VIA", "0"))
 MAX_DETOUR_RATIO = 2.0  # a route longer than this times the straight line is a detour
 
-PAGE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), encoding="utf-8").read()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PAGE = open(os.path.join(BASE_DIR, "index.html"), encoding="utf-8").read()
+STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 
 def route_stop_numbers(line, direction, station_no):
@@ -244,8 +246,8 @@ def security_headers(response):
                            "Referrer-Policy": "same-origin"})
   if g.get("csp_nonce"):
     response.headers["Content-Security-Policy"] = (
-        f"default-src 'none'; script-src 'nonce-{g.csp_nonce}'; "
-        "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+        f"default-src 'none'; script-src 'nonce-{g.csp_nonce}' 'self'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
         "img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
   if request.path.startswith("/api/"):
     response.headers["Cache-Control"] = "no-store"
@@ -263,6 +265,14 @@ def home_dashboard():
           .replace("__STOP__", js(DEFAULT_STOP)).replace("__LAST__", js(last_fetched or None))
           .replace("<script>", f'<script nonce="{g.csp_nonce}">', 1))
   return Response(html, mimetype="text/html")
+
+
+@app.route("/static/<path:name>")
+@limiter.exempt
+def static_file(name):
+  """Styles and scripts. Browsers revalidate them on each visit (ETag), so a
+  deploy shows up at once."""
+  return send_from_directory(STATIC_DIR, name, max_age=0)
 
 
 @app.route("/api/lines")
